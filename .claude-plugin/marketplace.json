@@ -1,0 +1,16 @@
+{
+  "name": "bambu-3mf-export",
+  "metadata": { "description": "Bambu Studio .3mf export skill for Claude Code: sliceable projects with print settings baked in, parts packed across named plates." },
+  "owner": { "name": "Mohsen Esmaeili", "email": "mesmaeili.bz@gmail.com" },
+  "plugins": [
+    {
+      "name": "bambu-3mf-export",
+      "source": "./",
+      "description": "Write sliceable Bambu Studio .3mf projects with print settings baked in and parts packed across named plates.",
+      "version": "1.0.0",
+      "license": "MIT",
+      "homepage": "https://github.com/m-esm/bambu-3mf-export",
+      "tags": ["3d-printing", "bambu-lab", "3mf", "slicer"]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "bambu-3mf-export",
+  "description": "Export finished STL meshes to a real Bambu Studio .3mf project with print settings baked in, no 'not from Bambu Lab' warning, support/infill/profile set, parts packed across named plates.",
+  "version": "1.0.0",
+  "author": { "name": "Mohsen Esmaeili", "url": "https://github.com/m-esm" },
+  "homepage": "https://github.com/m-esm/bambu-3mf-export",
+  "repository": "https://github.com/m-esm/bambu-3mf-export",
+  "license": "MIT",
+  "keywords": ["claude-skill", "claude-code", "3d-printing", "bambu-lab", "bambu-studio", "3mf", "slicer"]
+}
