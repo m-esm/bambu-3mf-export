@@ -1,22 +1,33 @@
-# bambu-3mf-export
+# bambu-3mf-export — a Claude Code skill for sliceable Bambu Studio `.3mf` projects
 
-A [Claude Code](https://claude.com/claude-code) / Claude **Agent Skill** that exports finished STL meshes to a real **Bambu Studio `.3mf` project** with print settings baked in. No "The 3mf is not from Bambu Lab, load geometry data only" warning, support / infill / filament / profile already set, multiple parts packed across named plates.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Claude Code](https://img.shields.io/badge/Claude%20Code-Agent%20Skill-d97757)](https://code.claude.com/docs/en/skills)
+[![Plugin](https://img.shields.io/badge/install-%2Fplugin%20marketplace-5436DA)](#install)
+![GitHub stars](https://img.shields.io/github/stars/m-esm/bambu-3mf-export?style=social)
+
+Export finished STL meshes to a real **Bambu Studio `.3mf` project** with print settings baked in. No "The 3mf is not from Bambu Lab, load geometry data only" warning. Support, infill, filament, and profile already set, multiple parts packed across **named plates**.
 
 A plain `trimesh` or `lib3mf` `.3mf` carries geometry only, so Bambu Studio makes you re-enter every setting by hand. This skill writes the same package layout Bambu Studio itself writes, so the file opens as a real project with nothing to redial.
 
-![Parts laid out for export](assets/viewer.png)
+![Multi-plate Bambu .3mf export: seven named plates (Beams & brackets, Connectors, Bolts, Nuts & inserts, Function parts) laid out in Bambu Studio's PartPlate grid, with per-plate part counts](assets/plates.png)
 
-*A kit of parts (modeled with the companion [3d-print-modeling](https://github.com/m-esm/3d-print-modeling) skill) gets packed onto category plates and written as one multi-plate Bambu project.*
+> One `.3mf`, seven named plates, settings baked in. Parts are grouped by category and placed on Bambu Studio's real `PartPlate` grid, so every part seats on its plate instead of floating off in a row.
+
+## Why
+
+Geometry-only `.3mf` files are why "export to printer" usually means twenty minutes of redialing layer height, walls, infill, supports, and filament in Bambu Studio, every single time. And `lib3mf` silently drops Bambu's sidecar config files, so the official library can't write a project either. This skill hand-assembles the ZIP the way Bambu Studio does, so the export opens print-ready.
 
 ## What it does
 
-- **Opens as a Bambu project, not raw geometry.** Starts from a validated A1 process/filament/printer profile template and overrides only the keys you care about, so there is no "not from Bambu Lab" warning.
-- **Per-object overrides.** Support on for the part that needs it, denser infill for the load-bearing one, more walls for the threaded one, all in one file.
+- **Opens as a Bambu project, not raw geometry.** Starts from a validated A1 process / filament / printer profile template and overrides only the keys you care about. No "not from Bambu Lab" warning.
+- **Per-object overrides.** Support on for the one part that needs it, denser infill for the load-bearing one, more walls for the threaded one, all in a single file.
 - **FINE / FAST profile splits.** Print detail parts (gears, threads) at 0.16mm and bulk parts (housings) at 0.28mm with lightning infill, in the same export.
-- **Multi-plate packing.** Groups parts onto named plates and lays them out in Bambu Studio's exact `PartPlate` grid, so every part seats on its plate instead of floating off in a row.
-- **Reference for `.3mf` internals.** SKILL.md documents the lib3mf gotchas (why we hand-assemble the ZIP), the two transform conventions, `negative_part` carving rules, XML-escaping and plate-name validation, and BambuStudio-CLI slicing for real time/filament measurement.
+- **Multi-plate packing.** Groups parts onto named plates and lays them out in Bambu Studio's exact `PartPlate` grid (`cols = round(sqrt(n))`, `stride = bed × 1.2`, rows toward −Y), so parts land on their plates instead of in one floating row.
+- **Reference for `.3mf` internals.** `SKILL.md` documents the lib3mf gotchas (why we hand-assemble the ZIP), the two transform conventions, `negative_part` carving rules, XML-escaping, plate-name validation, and BambuStudio-CLI slicing for real time / filament measurement.
 
-Pairs with [3d-print-modeling](https://github.com/m-esm/3d-print-modeling) for the design-and-verify loop that produces the STLs.
+Pairs with **[3d-print-modeling](https://github.com/m-esm/3d-print-modeling)** for the design-and-verify loop that produces the STLs.
+
+![The parts before export, modeled and verified with the companion 3d-print-modeling skill](assets/viewer.png)
 
 ## Install
 
@@ -63,8 +74,8 @@ A flat list of parts is treated as a single plate. `scripts/export_bambu_example
 
 ## Requirements
 
-- Python 3.9+, `trimesh`, `numpy`. No lib3mf needed (the ZIP is hand-assembled, which is the whole point, lib3mf silently drops Bambu's sidecar configs).
-- Profiles target the Bambu Lab A1 / A1 Mini by default; adapt the template for P1/X1.
+- Python 3.9+, `trimesh`, `numpy`. No lib3mf (the ZIP is hand-assembled, which is the whole point: lib3mf silently drops Bambu's sidecar configs).
+- Profiles target the Bambu Lab A1 / A1 Mini by default; adapt the template for P1 / X1.
 
 ## Security
 
@@ -73,3 +84,7 @@ Skills can run code. This one ships Python that Claude executes to assemble a `.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+<sub>Keywords: Claude Code skill · Claude agent skill · Anthropic · Bambu Lab · Bambu Studio · 3MF · slicer · A1 · A1 Mini · P1 · X1 · 3D printing · FDM · PETG · PLA · print profile · multi-plate · supports · infill · lib3mf.</sub>
