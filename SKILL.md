@@ -28,6 +28,24 @@ it's treated as one plate (named via `plate_name`). `overrides` are `project_set
 (the global process/filament/printer profile); `obj_settings` are per-object keys written into
 `model_settings.config`.
 
+## Keep exports current, and say what's in them (staleness is a recurring user pain)
+
+Users repeatedly could not tell whether a `.3mf` matched the current geometry ("did you
+export?" asked in multiple sessions; a worm STL regenerated after its plate was written;
+a `push_pin_x6.stl` that contained ONE pin; bought parts silently absent from plates the
+user was scanning for them). Rules:
+
+- **Export is part of the build.** `make all` runs build THEN export (after the
+  `assembly_check.py` gate from the 3d-print-modeling skill); never leave a geometry fix
+  un-exported. If exports are expensive, have `export_bambu.py` compare each STL's mtime
+  against its `.3mf` and print `STALE` per plate, and check that before handing over.
+- **Print a manifest on every export**, and show it to the user:
+  which parts landed on which plate/file (with quality + filament group), part counts per
+  plate (catches the x6-that-is-x1 class), and an explicit "EXCLUDED (bought): motor,
+  608 x2, M3 screws" line. Deliberate exclusions the user can't see read as missing parts.
+- **After any geometry change to an already-exported part, name the affected plates** in
+  your reply ("worm changed -> re-exported bambu_petg_fine1.3mf; other plates untouched").
+
 ## The two-profile strategy (fast + light bulk)
 
 Split parts so only detail needs fine layers:
