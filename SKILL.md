@@ -114,6 +114,56 @@ this is in the fdm-design-rules reference.)
   stays centred), so the recorded `pos` still lands the mesh in-bed. Skip this and neighbouring brims
   merge into one blob and the bed-check passes a part whose brim actually hangs off the plate.
 
+## BambuStudio-CLI auto-arrange (and why auto-orient is OFF by default)
+
+`scripts/bambu_autopack.py` feeds a finished multi-plate project back through BambuStudio's
+own orient/arrange engines (the code behind the GUI buttons). Verified on 02.08.00.50.
+Two entry points:
+
+- `autopack(path, orient=, arrange=, deliberate=, categories=)`, global pass, atomically
+  replaces the file, renames plates from contents (arrange moves parts across plates, so
+  input plate names go stale). Side gain: the CLI output carries real plate thumbnails.
+- `packed_plates(path, deliberate=, brim=)`, arrange a SINGLE-CATEGORY temp project and
+  return the packed layout (`{name, mesh, pos}` per plate) for your own `write_bambu_3mf`
+  final assembly. This keeps plates category-pure (a global arrange mixes coupon strips
+  with head shells and kills selective printing) while the packing quality is Bambu's.
+
+**Findings that must survive (all measured, desk-pi 2026-07-15):**
+
+- **`--export-3mf` takes a BARE filename and REQUIRES `--outputdir`.** The CLI prefixes
+  the export name with the outputdir; an absolute path becomes `<outputdir>/<abs-path>`
+  and fails, and without `--outputdir` it exits 0 having written NOTHING. The output
+  FILE existing is the only reliable success signal, not the exit code.
+- **Auto-orient is blind to your constraints. Never blanket-trust it.** On a project
+  where every pose was deliberate it wanted to flip 16 parts: a cosmetic top face into
+  tree supports, print-in-place master links onto their floating C-jaw (a known print
+  failure), a Ø5x209 rod stood on end. It DOES fix genuinely bad poses (a sideways bolt
+  got stood head-down), so it's useful for parts you haven't thought about, and as a
+  VALIDATOR. `deliberate=("*",)` (fnmatch patterns) hard-fails if a matching part gets
+  TILTED; pure yaw from arrange is always allowed (`_tilt_deg` compares the +Z axis, so
+  packing rotations pass the audit).
+- **Auto-arrange is outline-aware but BRIM-BLIND (no CLI spacing option):** it nests
+  beautifully (threads a rod through a ring's bore) but packs to ~1 mm gaps, so two 5 mm
+  brims would merge. Fix baked into `packed_plates(brim=...)`: concatenate a 0.1 mm-thin
+  sacrificial pad under each mesh = footprint buffered by the brim width, arrange spaces
+  the pads, strip them on read-back (`_strip_pad`, disconnected components with z extent
+  ~pad height). The buffer is a Minkowski sum, so the padded bbox centre coincides with
+  the mesh bbox centre at any yaw and read-back positions stay exact.
+- **Best-of-both, not Bambu-always:** measured on 9 categories, Bambu's engine beat the
+  brim-aware shelf nest on many-small-part categories (48 fasteners: 2 plates -> 1;
+  8 link strips: 3 -> 2) and LOST on few-big-part ones (its bed margins put a 6-plate
+  chassis on 7, a 5-plate head set on 7). Compute both, keep whichever needs fewer
+  plates, tie to the naive nest (known layout, zero read-back risk).
+- **Output is production-extension format:** meshes split into `3D/Objects/object_N.model`
+  (referenced via `<component p:path>`), object ids RENUMBERED from 1. Map objects
+  input->output by NAME-OCCURRENCE ORDER (names + per-object settings are preserved in
+  `Metadata/model_settings.config`, document order is stable); ids are useless as keys.
+- **Read-back grid = the writer's grid:** plate i origin `(col*stride, -row*stride)` with
+  `cols = compute_colum_count(n)`, `stride = bed*1.2`, same PartPlate.cpp formula as
+  `write_bambu_3mf`; assert every read-back part lands within its plate cell.
+- Multi-body objects (print-in-place strips) survive the round trip with hinge gaps and
+  body counts intact, but assert counts after read-back anyway.
+
 ## Group + name plates by category (selective printing)
 
 Don't dump all parts onto sequential "Plate 1/2/3". Group by **function/category** and name each plate
@@ -189,3 +239,31 @@ To actually measure print time / filament (not estimate), see the foreign-cad-im
 "BambuStudio CLI" section, flatten the `inherits` profile chain, set `curr_bed_type` to
 `"Textured PEI Plate"` for PETG, put overrides in the flattened process JSON, then
 `BambuStudio --load-settings "m.json;p.json" --load-filaments "f.json" --slice 0 --outputdir OUT model.stl`.
+
+## Filament-change pauses without AMS (verified 2026-07, torque-lever project)
+
+Single-nozzle two-color (e.g. black engraving floors under a white top face): bake a
+pause into the project by appending `Metadata/custom_gcode_per_layer.xml` to the ZIP
+after `write_bambu_3mf()` (plain `zipfile.ZipFile(path, "a").writestr(...)`, no
+content-types registration needed). Schema from `bbs_3mf.cpp
+_add_custom_gcode_per_print_z_file_to_archive`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<custom_gcodes_per_layer>
+<plate>
+<plate_info id="1"/>
+<layer top_z="5.6" type="1" extruder="1" color="" extra="" gcode="M400 U1"/>
+<mode value="SingleExtruder"/>
+</plate>
+</custom_gcodes_per_layer>
+```
+
+- `type` is the CustomGCode enum: 0 ColorChange, **1 PausePrint**, 2 ToolChange,
+  3 Template, 4 Custom. `gcode` for a pause = the profile's `machine_pause_gcode`
+  (`M400 U1` on A1).
+- The gcode is emitted at the START of the layer whose top equals `top_z` → set
+  `top_z` to the FIRST layer of the NEW color (engrave floors at z=F, 0.2 layers →
+  `top_z = F + 0.2`). Make engrave depth an exact layer multiple (0.6 = 3 × 0.20).
+- One `<plate>` block per plate, `plate_info id` = 1-based plater id; multiple
+  `<layer>` entries per plate are allowed.
