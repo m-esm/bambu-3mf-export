@@ -14,19 +14,37 @@ process / filament / printer + per-object support, infill, and brim already set.
 
 1. Run the project's `build.py` first so the STLs are current and verified watertight + single-body.
    Only PRINTED parts go in (bought parts, motors, bearings, screws, clutches, are excluded).
-2. Copy `scripts/bambu3mf.py` + `scripts/bambu_profile_template.json` into the project.
-3. Adapt `scripts/export_bambu_example.py` → `export_bambu.py`: list your parts under FINE/FAST,
-   set each part's print orientation rotation and per-object overrides, tune FINE/FAST settings.
-4. `python3 export_bambu.py` → `bambu_fine1.3mf`, `bambu_fast1.3mf`, ... auto-packed onto 256×256
-   plates, bed-checked, settings embedded. Gitignore the `.3mf` (regenerable).
+2. Copy `scripts/bambu3mf.py` + `scripts/bambu_profile_template.json` into the project (or keep the
+   project's own copies in sync with this skill).
+3. Adapt `scripts/export_bambu_example.py` → `export_bambu.py`: list parts by **category**, pack each
+   category onto its own plate(s), collect **all** plates, then write **one** multi-plate `.3mf`.
+4. `python3 export_bambu.py` → **a single** project file (e.g. `exports/bambu_klonk.3mf`) with every
+   plate as a Studio tab. Gitignore the `.3mf` (regenerable).
+
+### ALWAYS one multi-plate `.3mf` (do not emit N separate files)
+
+**Default and required pattern:** one Bambu Studio project containing **all plates**.
+
+```python
+plates = []
+for cat, items in CATEGORIES:
+    for i, parts in enumerate(shelf_pack(items), 1):
+        plates.append({"name": cat if n == 1 else f"{cat} {i} of {n}", "parts": parts})
+write_bambu_3mf("exports/bambu_klonk.3mf", plates, PROJECT_SETTINGS)
+```
+
+- **Do not** write `bambu_fine1.3mf`, `bambu_housing1.3mf`, … as separate projects unless the user
+  explicitly asks for split files (rare).
+- Report a plate **manifest** (tab name + part list) and an **EXCLUDED (bought)** line every export.
+- Plate names must be filename-safe: no `/ \ : * ? " < > |` (use `"Housing 2 of 2"`, not `"Housing (2/2)"`).
 
 `write_bambu_3mf(path, plates, overrides, plate_name=None)` is the one call you need. `plates` is a
-list of `{name, parts:[...]}`, where each part is `{name, mesh, pos:(x,y), obj_settings:{...}}`; the
-writer tiles plates along +X, maps them to Bambu plater_ids 1..N (named via each plate's `name`),
-centres each part on its bed, and drops it to z=0. Backward-compat: pass a flat list of part dicts and
-it's treated as one plate (named via `plate_name`). `overrides` are `project_settings.config` keys
-(the global process/filament/printer profile); `obj_settings` are per-object keys written into
-`model_settings.config`.
+list of `{name, parts:[...]}`, where each part is `{name, mesh, pos:(x,y), obj_settings:{...}}`. The
+writer lays plates on Bambu's **PartPlate grid** (`cols = round(sqrt(n))`, `stride = bed*1.2`, rows
+toward −Y), maps them to plater_ids 1..N, centres each part on its bed, and drops it to z=0.
+Backward-compat: pass a flat list of part dicts and it is treated as one plate (named via
+`plate_name`). `overrides` are `project_settings.config` keys (one global process/filament/printer
+profile per project); `obj_settings` are per-object keys in `model_settings.config`.
 
 ## Keep exports current, and say what's in them (staleness is a recurring user pain)
 

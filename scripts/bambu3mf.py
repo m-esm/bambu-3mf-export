@@ -8,17 +8,15 @@ This module instead writes the same package layout Bambu Studio itself writes, s
 file opens as a real project with the process/filament/printer + per-object support
 already set, no warning, nothing to re-enter.
 
-What makes a .3mf "a Bambu project" (reverse-engineered from a real A1 export,
-door-lock-parts.3mf):
-  • 3D/3dmodel.model     , core mesh + a <metadata name="Application">BambuStudio-… and
-                            the production ('p') extension (p:UUID on objects/build items).
-  • Metadata/project_settings.config , the 557-key process/filament/printer JSON. We start
-                            from a validated "0.20mm Standard @BBL A1 / Generic PLA" template
-                            (bambu_profile_template.json, lifted from that export) and override
-                            only the handful of keys we care about, per plate.
-  • Metadata/model_settings.config   , object names, the <plate> mapping, and per-object
-                            overrides (e.g. support ON for the lid only).
-  • Metadata/slice_info.config, [Content_Types].xml, _rels/.rels, package glue.
+What makes a .3mf "a Bambu project" (reverse-engineered from a real A1 export):
+  • 3D/3dmodel.model — core mesh + Application metadata + production ('p') extension.
+  • Metadata/project_settings.config — process/filament/printer JSON from the template
+    with overrides applied (ONE profile per project; per-object keys refine parts).
+  • Metadata/model_settings.config — object names, multi-plate mapping, per-object overrides.
+  • Metadata/slice_info.config, [Content_Types].xml, _rels/.rels — package glue.
+
+MULTI-PLATE: pass a list of plate dicts so ONE .3mf opens with every plate tab filled.
+Plates use Bambu's PartPlate grid (cols = round(sqrt(n)), stride = bed*1.2, rows toward −Y).
 
 Bambu drops sidecar configs if you go through lib3mf, so we assemble the ZIP by hand.
 """
@@ -28,7 +26,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "bambu_profile_template.json")
-BED = 256.0                                  # A1 bed; objects are centred on (128,128)
+BED = 256.0                                  # A1 bed; local plate centre at (128,128)
 
 _MODEL_OPEN = ('<model unit="millimeter" xml:lang="en-US" '
    'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
@@ -36,15 +34,20 @@ _MODEL_OPEN = ('<model unit="millimeter" xml:lang="en-US" '
    'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" '
    'requiredextensions="p">')
 
-def _u():                                    # a fresh 3mf-style UUID
+def _u():
     return str(uuid.uuid4())
 
-def _a(s):                                   # XML-escape an attribute value (&, <, >, ")
+def _a(s):
+    """XML-escape an attribute value (&, <, >, \")."""
     return escape(str(s), {'"': "&quot;"})
 
-def _plate_cols(n):                          # Bambu compute_colum_count(): cols for n plates
-    v = math.sqrt(n); r = math.floor(v + 0.5)   # C++ round() = half away from zero
-    return int(r + 1 if v > r else r)
+def _plate_cols(n):
+    """Bambu compute_colum_count(): columns for n plates (PartPlate.cpp)."""
+    if n <= 0:
+        return 1
+    v = math.sqrt(n)
+    r = math.floor(v + 0.5)   # C++ round() = half away from zero
+    return int(r + 1 if v > r else max(1, r))
 
 def _mesh_xml(mesh):
     """<mesh> with vertices + triangles, fast-formatted from numpy arrays."""
@@ -70,24 +73,22 @@ def _centered(mesh, pos):
     return m
 
 def write_bambu_3mf(path, plates, overrides, plate_name=None):
-    """plates: list of plate dicts {"name": str, "parts": [ {name, mesh, pos(x,y),
-       obj_settings}, ...]}. Each plate is a 256x256 bed; plates are laid out in Bambu's
-       own PartPlate grid (cols = round(sqrt(n)), stride = bed*1.2, rows toward -Y) and
-       mapped to Bambu plater_ids 1..N, so one .3mf opens as a multi-plate project with
-       every part seated on its plate. Backward compat: a flat list of part dicts is
-       treated as a single plate (named via plate_name).
-       obj_settings holds per-object config keys (enable_support / sparse_infill_density …).
-    overrides: project_settings.config keys to override (str or list[str])."""
+    """Write a multi-plate Bambu project .3mf (single file, all plates).
+
+    plates: list of {"name": str, "parts": [ {name, mesh, pos(x,y), obj_settings}, ...]}.
+      Each plate is a 256×256 bed. Plates layout matches Bambu's PartPlate grid so every
+      part sits on its plater tab. Backward-compat: a flat list of part dicts (items with
+      a "mesh" key) is treated as a single plate named via plate_name.
+    overrides: project_settings.config keys (global process/filament/printer profile).
+    """
     proj = json.load(open(TEMPLATE))
     proj.update(overrides)
 
     if plates and "mesh" in plates[0]:                 # flat parts list -> one plate
         plates = [{"name": plate_name or "Plate", "parts": plates}]
 
-    # Lay plates out EXACTLY as Bambu Studio's PartPlateList does, so each object's world
-    # coords fall inside its plate's grid cell (otherwise Studio draws every part in one row
-    # floating off the plates). Bambu: cols = compute_colum_count(n); stride = bed*(1+1/5);
-    # plate i origin = (col*stride, -row*stride) with row,col = divmod(i, cols). (PartPlate.cpp)
+    # PartPlate grid: cols = compute_colum_count(n); stride = bed*(1+1/5);
+    # plate i origin = (col*stride, -row*stride) with row,col = divmod(i, cols).
     cols = _plate_cols(len(plates))
     stride = BED * (1.0 + 0.2)                          # LOGICAL_PART_PLATE_GAP = 1/5
     objs, builds, msobjs, plate_blocks = [], [], [], []
@@ -112,13 +113,14 @@ def write_bambu_3mf(path, plates, overrides, plate_name=None):
                              '      <metadata key="instance_id" value="0"/>\n'
                              '    </model_instance>' % oid)
             oid += 1
+        # Plate names must be filename-safe: no < > : / \ | ? * "
+        pname = plate.get("name") or ("Plate %d" % (pi + 1))
         plate_blocks.append('  <plate>\n'
                             '    <metadata key="plater_id" value="%d"/>\n'
                             '    <metadata key="plater_name" value="%s"/>\n'
                             '    <metadata key="locked" value="false"/>\n%s\n'
                             '  </plate>'
-                            % (pi + 1, _a(plate.get("name", "Plate %d" % (pi + 1))),
-                               "\n".join(instances)))
+                            % (pi + 1, _a(pname), "\n".join(instances)))
 
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n%s\n'
              ' <metadata name="Application">BambuStudio-02.06.00.51</metadata>\n'
@@ -146,6 +148,7 @@ def write_bambu_3mf(path, plates, overrides, plate_name=None):
         '    <header_item key="X-BBL-Client-Version" value="02.06.00.51"/>\n'
         '  </header>\n</config>\n')
 
+    os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", content_types)
         z.writestr("_rels/.rels", rels)

@@ -2,18 +2,18 @@
 """
 EXAMPLE Bambu Lab A1 export, adapt the part lists + settings to your project.
 
-Writes real Bambu Studio *projects* (.3mf) with print settings BAKED IN (no "not from
-Bambu Lab, load geometry data only" warning). Strategy that worked well: split parts into
-TWO profiles so the bulk prints fast + light, and only the detail parts get fine layers.
+ALWAYS write ONE multi-plate .3mf project (all plate tabs inside a single file), not
+N separate .3mf files. Settings are BAKED IN (no "not from Bambu Lab" warning).
 
-  • FINE  (precision): gears / threads / detail, 0.16 mm, 4 walls, denser infill.
-  • FAST  (the rest):  housings / enclosures / big simple parts, 0.28 mm layer
-                       (~40% less TIME), 3 walls, 10% lightning infill (less material),
-                       with per-object overrides bumping structural parts back to 4 walls.
+  write_bambu_3mf("exports/bambu_all.3mf", plates, PROJECT_SETTINGS)
 
-Run your `build.py` first to (re)generate the STLs, then `python3 export_bambu.py`.
-Requires bambu3mf.py + bambu_profile_template.json in the same dir. The .3mf files are
-regenerable → gitignore them.
+  plates = [{"name": "Fine", "parts": [...]}, {"name": "Housing", "parts": [...]}, ...]
+
+  • FINE-class parts: denser infill / support via per-object overrides.
+  • FAST-class parts: lighter walls/infill on bulk shells.
+
+Run your `build.py` first, then `python3 export_bambu.py`. Requires bambu3mf.py +
+bambu_profile_template.json. Gitignore the .3mf (regenerable).
 """
 import trimesh, numpy as np
 import trimesh.transformations as tf
