@@ -258,6 +258,13 @@ To actually measure print time / filament (not estimate), see the foreign-cad-im
 `"Textured PEI Plate"` for PETG, put overrides in the flattened process JSON, then
 `BambuStudio --load-settings "m.json;p.json" --load-filaments "f.json" --slice 0 --outputdir OUT model.stl`.
 
+**Make the headless slice a standing GATE, not just a measurement** (finnish-doors
+`tools/slice_check.py`, wired into `make all` after export): slice every exported `.3mf`
+and fail the build on slicer errors. The slicer sees a failure class nothing upstream
+does — its first run on a fully gate-verified project caught 0.4 mm conduit groove
+cheeks that sliced to EMPTY LAYERS, a guaranteed print failure no boolean, wallcheck, or
+render had flagged, because that plate had never been sliced before.
+
 ## Filament-change pauses without AMS (verified 2026-07, torque-lever project)
 
 Single-nozzle two-color (e.g. black engraving floors under a white top face): bake a
